@@ -12,7 +12,7 @@ ENV BUILD_VERSION=${BUILD_VERSION}
 #### ********************************************** ####
 #### REMEMBER to bump versions also in config.yaml! ####
 #### ********************************************** ####
-LABEL io.hass.version="5.0.7" \
+LABEL io.hass.version="5.0.8" \
       io.hass.type="addon" \
       io.hass.arch="aarch64|amd64"
 
@@ -38,8 +38,9 @@ RUN curl -sSLo /tmp/debsuryorg-archive-keyring.deb \
 # through php-symfony-string): the 5.0.6 build got php8.6 as /usr/bin/php and no intl for 8.4, and the
 # container died at boot with 'Class "Normalizer" not found' from composer. With Sury's metapackages
 # held back, apt takes Debian trixie's, which depend on php8.4-*.
+# php-zip is held back too: composer recommends it, and the 5.0.7 build got php8.6-zip and no zip for 8.4.
 RUN printf '%s\n' \
-      'Package: php php-cli php-intl php-mbstring php-xml php-curl php-sqlite3 php-readline php-fpm php-dev php-json php-opcache' \
+      'Package: php php-cli php-intl php-mbstring php-xml php-curl php-sqlite3 php-readline php-fpm php-dev php-json php-opcache php-zip' \
       'Pin: origin packages.sury.org' \
       'Pin-Priority: -1' > /etc/apt/preferences.d/no-sury-php-metapackages
 
@@ -53,13 +54,13 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
         openssh-server apache2 apache2-utils libapache2-mod-php8.4 \
         php8.4 php8.4-cli php8.4-dev php8.4-fpm php8.4-xdebug php8.4-curl php8.4-xml\
-        php8.4-sqlite3 php8.4-pdo php8.4-intl php8.4-mbstring sqlite3 supervisor \
+        php8.4-sqlite3 php8.4-pdo php8.4-intl php8.4-mbstring php8.4-zip sqlite3 supervisor \
         unzip git curl wget nano nodejs composer bash-completion mc \
         nmap acl wireguard-tools iproute2 ncdu tmux && \
     rm -rf /var/lib/apt/lists/* && \
     rm -f /var/www/html/index.html && \
     update-alternatives --set php /usr/bin/php8.4 && \
-    php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 && class_exists("Normalizer") ? 0 : 1);' && \
+    php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 && class_exists("Normalizer") && class_exists("ZipArchive") ? 0 : 1);' && \
     composer --version
 
 # Configure PHP Timezone
