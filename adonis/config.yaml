@@ -2,7 +2,7 @@ name: Adonis
 #### ********************************************** ####
 #### REMEMBER to bump versions also in Dockerfile!  ####
 #### ********************************************** ####
-version: 5.0.5
+version: 5.0.6
 
 slug: adonis
 description: A Probonis add-on is naturally called an Adonis!
@@ -122,8 +122,10 @@ ports:
   443/tcp: null
   22/tcp: null
   51820/udp: null
+  5070/udp: null
 ports_description:
   80/tcp: Web interface http
   443/tcp: SSL Web interface
   22/tcp: SSH Server
   51820/udp: WireGuard VPN (opt-in, no-op until configured)
+  5070/udp: SIP proxy for door devices (opt-in, no-op until configured)
