@@ -2,7 +2,7 @@ name: Adonis
 #### ********************************************** ####
 #### REMEMBER to bump versions also in Dockerfile!  ####
 #### ********************************************** ####
-version: 5.0.8
+version: 5.0.9
 
 slug: adonis
 description: A Probonis add-on is naturally called an Adonis!
@@ -99,6 +99,9 @@ schema:
     - str?
   zabbix_server: str?
   github_tag: str
+  # Optional. The tag to fetch from app_repo when it is not github_tag.
+  # github_tag stays this host's name; leave this unset to fetch github_tag.
+  release_tag: str?
   # SSH URL of the private app repo; its addon/ directory holds every boot
   # script past the bootstrap
   app_repo: str

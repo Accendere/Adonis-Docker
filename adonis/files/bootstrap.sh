@@ -12,7 +12,8 @@
 #   1. migrates the pre-4.1.18 persist_home location (must run before
 #      anything creates /data/persist_home, or the migration never fires)
 #   2. makes sure this host has its own read-only deploy key for the app repo
-#   3. fetches the configured tag and extracts its addon/ into /data/bootstrap
+#   3. fetches the configured tag (option release_tag when set, github_tag
+#      otherwise) and extracts its addon/ into /data/bootstrap
 #   4. falls back to the last addon/ that booted successfully, with the app
 #      pinned to that same commit, if the tag can't be fetched, its scripts
 #      don't parse, or they failed to finish booting N starts in a row
@@ -30,6 +31,7 @@ echo ">>>   ADONIS BOOTSTRAP: image ${BUILD_VERSION:-unknown}"
 echo ">>> =========================================================================="
 
 GITHUB_TAG=$(bashio::config 'github_tag')
+RELEASE_TAG=$(bashio::config 'release_tag')
 APP_REPO=$(bashio::config 'app_repo')
 persist_home=/data/persist_home
 bootstrap_dir=/data/bootstrap
@@ -49,6 +51,17 @@ is_unset "$GITHUB_TAG" && fatal "github_tag is not set in this add-on's configur
 	"Set it to this host's release tag in the app repo."
 is_unset "$APP_REPO" && fatal "app_repo is not set in this add-on's configuration." \
 	"Set it to the app repo's SSH URL, git@github.com:<owner>/<repo>.git"
+
+# The tag fetched from app_repo and checked out. github_tag stays this host's
+# name everywhere else (deploy key label, shell prompt); release_tag, when
+# set, only says which tag to take, for an app_repo whose tags are not named
+# after hosts. Unset = github_tag, as before the option existed.
+if is_unset "$RELEASE_TAG"; then
+	APP_TAG="$GITHUB_TAG"
+else
+	APP_TAG="$RELEASE_TAG"
+	echo ">>> release_tag is set: fetching tag '$APP_TAG' instead of '$GITHUB_TAG'"
+fi
 
 # owner/repo, only used to print the deploy-key settings URL below
 repo_path=$(printf '%s' "$APP_REPO" | sed -E 's#^(git@github\.com:|ssh://git@github\.com/)##; s#\.git$##')
@@ -109,9 +122,9 @@ mode=online
 fetch_log=$(mktemp)
 # "+": per-host tags are moved on purpose, and a plain refspec refuses to
 # update a tag that already exists locally ("would clobber existing tag").
-if ! git fetch origin "+refs/tags/${GITHUB_TAG}:refs/tags/${GITHUB_TAG}" 2>&1 | tee "$fetch_log"; then
+if ! git fetch origin "+refs/tags/${APP_TAG}:refs/tags/${APP_TAG}" 2>&1 | tee "$fetch_log"; then
 	mode=cached
-	echo ">>> WARNING: fetching tag '$GITHUB_TAG' failed"
+	echo ">>> WARNING: fetching tag '$APP_TAG' failed"
 	if grep -qi 'permission denied\|publickey' "$fetch_log"; then
 		echo ">>> this looks like an SSH auth failure:"
 		print_deploy_key_help
@@ -157,13 +170,13 @@ extract_addon() {
 			return 1
 		fi
 	done < <(find "$staging" -name '*.sh')
-	printf '%s %s\n' "$GITHUB_TAG" "$commit" > "$staging/.adonis-source"
+	printf '%s %s\n' "$APP_TAG" "$commit" > "$staging/.adonis-source"
 	mv "$staging" "$dest"
 }
 
 commit=""
 addon_dir=""
-if commit=$(git rev-parse -q --verify "refs/tags/${GITHUB_TAG}^{commit}"); then
+if commit=$(git rev-parse -q --verify "refs/tags/${APP_TAG}^{commit}"); then
 	if extract_addon "$commit"; then
 		addon_dir="$bootstrap_dir/addon-$commit"
 	fi
@@ -192,10 +205,10 @@ have_last_good() { [ -n "$last_good" ] && [ -f "$last_good/run.sh" ]; }
 
 if [ -z "$addon_dir" ]; then
 	if have_last_good; then
-		use_last_good "no usable addon/ for tag '$GITHUB_TAG'"
+		use_last_good "no usable addon/ for tag '$APP_TAG'"
 	else
 		print_deploy_key_help
-		fatal "no usable addon/ for tag '$GITHUB_TAG' and no last-good copy cached yet." \
+		fatal "no usable addon/ for tag '$APP_TAG' and no last-good copy cached yet." \
 			"Check that the tag exists, that it contains docker/run.sh or addon/run.sh, and the deploy key above."
 	fi
 fi
@@ -235,12 +248,16 @@ done
 
 # ====================== 4. HAND OVER ======================
 # ADONIS_BOOTSTRAP_API is the contract between this image and addon/run.sh;
-# bump it (and check for it there) if what's exported here ever changes.
+# bump it (and check for it there) if what's exported here ever changes in a
+# way older scripts can't ignore. ADONIS_APP_TAG (the tag fetched above) was
+# added without a bump: scripts that don't know it use github_tag, which is
+# the same value on every host without release_tag.
 export ADONIS_BOOTSTRAP_API=1
 export ADONIS_BOOTSTRAP_DIR="$bootstrap_dir"
 export ADONIS_ADDON_DIR="$addon_dir"
 export ADONIS_BOOTSTRAP_MODE="$mode"
 export ADONIS_APP_COMMIT="$commit"
+export ADONIS_APP_TAG="$APP_TAG"
 export persist_home webrootdocker
 echo ">>> handing over to $addon_dir/run.sh (mode=$mode, app ${commit:0:12}, t=${SECONDS}s)"
 # Plain bashio, NOT with-contenv: with-contenv empties the environment and
